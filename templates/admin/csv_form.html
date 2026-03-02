@@ -1,0 +1,14 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div>
+    <h3>अटेंडेंस CSV फाइल चुनें और अपलोड करें</h3>
+    <hr>
+    <form action="." method="POST" enctype="multipart/form-data">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit" style="background: #417690; color: white; padding: 10px 20px; border: none; cursor: pointer;">
+            Upload Now
+        </button>
+    </form>
+</div>
+{% endblock %}

@@ -1,0 +1,225 @@
+import pandas as pd
+from django.shortcuts import render, redirect
+from django.contrib.auth import login, authenticate, logout
+from .models import AttendanceRecord, UserProfile
+from django.contrib.auth.models import User
+from django.contrib import messages
+from django.utils import timezone
+from datetime import timedelta, datetime
+import pytz
+from django.contrib.auth.decorators import login_required, user_passes_test
+import os
+
+
+# --- 1. ऑथेंटिकेशन (Login/Logout/Signup) ---
+def login_view(request):
+    if request.user.is_authenticated:
+        return redirect('search')
+    if request.method == "POST":
+        mobile = request.POST.get('mobile', '').strip()
+        password = request.POST.get('password', '').strip()
+        user = authenticate(request, username=mobile, password=password)
+        if user is not None:
+            login(request, user)
+            return redirect('search')
+        messages.error(request, "गलत मोबाइल नंबर या पासवर्ड।")
+    return render(request, 'login.html')
+
+
+def logout_view(request):
+    logout(request)
+    return redirect('login')
+
+
+def signup_view(request):
+    if request.user.is_authenticated: return redirect('search')
+    if request.method == "POST":
+        mobile = request.POST.get('mobile', '').strip()
+        alt_mobile = request.POST.get('alternate_mobile', '').strip()
+        password = request.POST.get('password')
+        confirm_password = request.POST.get('confirm_password')
+        if password != confirm_password:
+            messages.error(request, "पासवर्ड मैच नहीं हुए।")
+            return render(request, 'signup.html')
+        if User.objects.filter(username=mobile).exists():
+            messages.error(request, "यह मोबाइल नंबर पहले से रजिस्टर्ड है।")
+            return render(request, 'signup.html')
+        user = User.objects.create_user(username=mobile, password=password)
+        UserProfile.objects.create(user=user, mobile=mobile, alternate_mobile=alt_mobile)
+        messages.success(request, "रजिस्ट्रेशन सफल!")
+        return redirect('login')
+    return render(request, 'signup.html')
+
+
+def password_reset_change(request):
+    if request.method == "POST":
+        mobile = request.POST.get('mobile', '').strip()
+        alt_num = request.POST.get('alternate_mobile', '').strip()
+        new_pass = request.POST.get('new_password')
+        try:
+            user = User.objects.get(username=mobile)
+            profile = UserProfile.objects.get(user=user)
+            if profile.alternate_mobile == alt_num:
+                user.set_password(new_pass)
+                user.save()
+                messages.success(request, "पासवर्ड बदल गया!")
+                return redirect('login')
+            messages.error(request, "गलत रिकवरी नंबर।")
+        except:
+            messages.error(request, "यूजर नहीं मिला।")
+    return render(request, 'password_reset_change.html')
+
+
+# --- 2. मुख्य सर्च और डबल शिफ्ट रिपोर्ट (FIXED 9 AM LOGIC) ---
+@login_required(login_url='login')
+def search_attendance(request):
+    # --- LAST UPDATED LOGIC ---
+    last_updated = ""
+    file_path = 'processed_data.csv'
+    if os.path.exists(file_path):
+        mtime = os.path.getmtime(file_path)
+        last_updated = datetime.fromtimestamp(mtime).strftime('%d-%m-%Y %I:%M %p')
+
+    # Timezone Logic
+    IST = pytz.timezone('Asia/Kolkata')
+    now = timezone.now().astimezone(IST)
+    current_hour = now.hour
+    today_date = now.date()
+    yesterday_date = today_date - timedelta(days=1)
+
+    double_shift_employees = []
+    shift_title = ""
+
+    # --- 3-WAY DATE LOGIC (Updated for 9 AM) ---
+
+    # नियम 1: रात 9 PM से अगली सुबह 9 AM तक (आज दिन + आज रात)
+    if current_hour >= 21 or current_hour < 9:
+        # अगर रात 12 AM से सुबह 9 AM के बीच है, तो टारगेट डेट 'कल' होगी
+        target_date = yesterday_date if current_hour < 9 else today_date
+
+        day_ids = AttendanceRecord.objects.filter(
+            date=target_date, shift_type__iexact='Day'
+        ).values_list('employee_id', flat=True)
+
+        double_shift_employees = AttendanceRecord.objects.filter(
+            date=target_date, shift_type__iexact='Night',
+            employee_id__in=day_ids
+        ).values('employee_name', 'employee_id', 'designation').distinct().order_by('designation')
+
+        shift_title = f"आज दिन + आज रात ({target_date})"
+
+    # नियम 2: सुबह 9:00 AM से रात 9:00 PM तक (कल रात + आज दिन)
+    else:
+        day_ids = AttendanceRecord.objects.filter(
+            date=today_date, shift_type__iexact='Day'
+        ).values_list('employee_id', flat=True)
+
+        double_shift_employees = AttendanceRecord.objects.filter(
+            date=yesterday_date, shift_type__iexact='Night',
+            employee_id__in=day_ids
+        ).values('employee_name', 'employee_id', 'designation').distinct().order_by('designation')
+
+        shift_title = f"कल रात ({yesterday_date}) + आज दिन ({today_date})"
+
+    show_button = True if double_shift_employees.exists() else False
+
+    # --- सर्च लॉजिक (With Error Messages) ---
+    pivot_data = {}
+    unique_dates = []
+    search_type = None
+    query_val = ""
+
+    if request.method == "POST":
+        v_num = request.POST.get('vehicle_num', '').strip().upper()
+        g_id = request.POST.get('gid', '').strip()
+
+        if v_num:
+            search_type = 'vehicle'
+            query_val = v_num
+            records = AttendanceRecord.objects.filter(vehicle_number__icontains=v_num).order_by('date')
+            if records.exists():
+                unique_dates = sorted(list(set(records.values_list('date', flat=True))))
+                for role in ['PILOT', 'EMT']:
+                    pivot_data[role] = {'Day': {}, 'Night': {}}
+                    for d in unique_dates:
+                        d_rec = records.filter(date=d, designation__icontains=role, shift_type__iexact='Day').first()
+                        n_rec = records.filter(date=d, designation__icontains=role, shift_type__iexact='Night').first()
+                        pivot_data[role]['Day'][d] = f"{d_rec.employee_name}-{d_rec.employee_id}" if d_rec else ""
+                        pivot_data[role]['Night'][d] = f"{n_rec.employee_name}-{n_rec.employee_id}" if n_rec else ""
+            else:
+                messages.error(request, f"गाड़ी नंबर '{v_num}' का कोई रिकॉर्ड नहीं मिला।")
+
+        elif g_id:
+            search_type = 'employee'
+            query_val = g_id
+            records = AttendanceRecord.objects.filter(employee_id__iexact=g_id).order_by('date')
+            if records.exists():
+                unique_dates = sorted(list(set(records.values_list('date', flat=True))))
+                display_name = f"{records.first().employee_name} ({g_id})"
+                pivot_data[display_name] = {'Day': {}, 'Night': {}}
+                for d in unique_dates:
+                    d_rec = records.filter(date=d, shift_type__iexact='Day').first()
+                    n_rec = records.filter(date=d, shift_type__iexact='Night').first()
+                    pivot_data[display_name]['Day'][
+                        d] = f"{d_rec.vehicle_number} ({d_rec.designation})" if d_rec else ""
+                    pivot_data[display_name]['Night'][
+                        d] = f"{n_rec.vehicle_number} ({n_rec.designation})" if n_rec else ""
+            else:
+                messages.error(request, f"कर्मचारी GID '{g_id}' का कोई रिकॉर्ड नहीं मिला।")
+
+    return render(request, 'search.html', {
+        'pivot_data': pivot_data,
+        'unique_dates': unique_dates,
+        'search_type': search_type,
+        'query_val': query_val,
+        'double_shift_employees': double_shift_employees,
+        'show_button': show_button,
+        'shift_title': shift_title,
+        'last_updated_time': last_updated
+    })
+
+
+# --- 3. एडमिन फंक्शन (Upload/Reset) ---
+@user_passes_test(lambda u: u.is_staff, login_url='search')
+def upload_csv(request):
+    if request.method == "POST" and request.FILES.get('file'):
+        file = request.FILES['file']
+        try:
+            df = pd.read_csv(file, encoding='latin-1')
+            df.to_csv('processed_data.csv', index=False)
+            df.columns = [str(c).strip().lower() for c in df.columns]
+            success_count = 0
+            for _, row in df.iterrows():
+                try:
+                    emp_id = str(row.get('employee_id', '')).split('.')[0].strip()
+                    v_val = str(row.get('vehicle_number', '')).strip().upper()
+                    if v_val.endswith('.0'): v_val = v_val[:-2]
+                    d_val = str(row.get('date', '')).strip()
+                    clean_date = pd.to_datetime(d_val, dayfirst=True, errors='coerce').date()
+                    if pd.isnull(clean_date) or not emp_id: continue
+                    AttendanceRecord.objects.update_or_create(
+                        date=clean_date, employee_id=emp_id,
+                        shift_type=str(row.get('shift_type', 'Day')).strip().capitalize(),
+                        defaults={
+                            'vehicle_number': v_val,
+                            'designation': str(row.get('designation', 'PILOT')).strip().upper(),
+                            'employee_name': str(row.get('employee_name', 'Unknown')).strip(),
+                        }
+                    )
+                    success_count += 1
+                except:
+                    continue
+            messages.success(request, f"सफलता! {success_count} रिकॉर्ड अपडेट हुए।")
+            return redirect('admin_dashboard')
+        except Exception as e:
+            messages.error(request, f"सिस्टम एरर: {str(e)}")
+    return render(request, 'admin_dashboard.html',
+                  {'total_records': AttendanceRecord.objects.count(), 'total_users': User.objects.count()})
+
+
+@user_passes_test(lambda u: u.is_staff, login_url='search')
+def reset_attendance_data(request):
+    if request.method == "POST":
+        AttendanceRecord.objects.all().delete()
+        messages.success(request, "सारा डेटा डिलीट कर दिया गया है।")
+    return redirect('admin_dashboard')
