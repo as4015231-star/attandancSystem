@@ -3,7 +3,7 @@ import os
 import pytz
 from datetime import timedelta, datetime
 
-from django.shortcuts import render, redirect
+from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import login, authenticate, logout
 from django.contrib.auth.models import User
 from django.contrib import messages
@@ -11,10 +11,6 @@ from django.utils import timezone
 from django.contrib.auth.decorators import login_required, user_passes_test
 
 from .models import AttendanceRecord, UserProfile
-
-# --- Automation Import Handling (UPDATED) ---
-# चूँकि आपने automation.py को core फोल्डर में मूव कर दिया है,
-# अब यह सिम्पल इम्पोर्ट काम करेगा:
 from .automation import run_automation
 
 
@@ -81,10 +77,21 @@ def password_reset_change(request):
     return render(request, 'password_reset_change.html')
 
 
-# --- 2. मुख्य सर्च और डबल शिफ्ट रिपोर्ट ---
+# --- 2. मुख्य सर्च (With Payment/Block Checks) ---
 
 @login_required(login_url='login')
 def search_attendance(request):
+    profile = request.user.userprofile
+
+    # सुरक्षा चेक (ACC_SUSPENDED)
+    if profile.is_suspended:
+        return render(request, 'blocked.html', {'reason': 'security'})
+
+    # रिचार्ज चेक (सेवाएं अस्थायी रूप से बंद)
+    # सुधार: अगर स्टेटस Pending है, तो ब्लॉक पेज न दिखाएं
+    if profile.is_recharge_blocked and profile.payment_status != 'Pending':
+        return render(request, 'blocked.html', {'reason': 'no_recharge'})
+
     last_updated = ""
     file_path = 'processed_data.csv'
     if os.path.exists(file_path):
@@ -100,7 +107,7 @@ def search_attendance(request):
     double_shift_employees = []
     shift_title = ""
 
-    # 9 AM Logic
+    # Double Shift Logic
     if current_hour >= 21 or current_hour < 9:
         target_date = yesterday_date if current_hour < 9 else today_date
         day_ids = AttendanceRecord.objects.filter(date=target_date, shift_type__iexact='Day').values_list('employee_id',
@@ -122,7 +129,6 @@ def search_attendance(request):
         shift_title = f"कल रात ({yesterday_date}) + आज दिन ({today_date})"
 
     show_button = True if double_shift_employees.exists() else False
-
     pivot_data = {}
     unique_dates = []
     search_type = None
@@ -167,96 +173,175 @@ def search_attendance(request):
                 messages.error(request, f"कर्मचारी GID '{g_id}' का कोई रिकॉर्ड नहीं मिला।")
 
     return render(request, 'search.html', {
-        'pivot_data': pivot_data,
-        'unique_dates': unique_dates,
-        'search_type': search_type,
-        'query_val': query_val,
+        'pivot_data': pivot_data, 'unique_dates': unique_dates,
+        'search_type': search_type, 'query_val': query_val,
         'double_shift_employees': double_shift_employees,
-        'show_button': show_button,
-        'shift_title': shift_title,
+        'show_button': show_button, 'shift_title': shift_title,
         'last_updated_time': last_updated
     })
 
 
-# --- 3. एडमिन फंक्शन (Dashboard/Upload/Sync/Reset) ---
+# --- 3. यूजर के लिए पेमेंट पेज (Fix for Block Loop) ---
 
-# @user_passes_test(lambda u: u.is_staff, login_url='search')
-# def admin_dashboard(request):
-#     """ मुख्य एडमिन डैशबोर्ड पेज लोड करने के लिए """
-#     return render(request, 'admin_dashboard.html', {
-#         'total_records': AttendanceRecord.objects.count(),
-#         'all_profiles': UserProfile.objects.all()
-#     })
-@user_passes_test(lambda u: u.is_staff, login_url='search')
+from django.shortcuts import render, redirect
+from django.contrib.auth.decorators import login_required
+from django.http import JsonResponse
+from django.contrib import messages
+
+
+# --- नया फंक्शन: लाइव डुप्लीकेट चेक करने के लिए (AJAX) ---
+def check_utr_exists(request):
+    utr = request.GET.get('utr', None)
+    # यह चेक करेगा कि क्या यह UTR किसी भी प्रोफाइल में पहले से मौजूद है
+    exists = UserProfile.objects.filter(utr_number=utr).exists()
+    return JsonResponse({'exists': exists})
+
+
+@login_required
+def payment_page(request):
+    profile = request.user.userprofile
+
+    if request.method == 'POST':
+        utr = request.POST.get('utr_number').strip()
+
+        # 1. दोबारा सुरक्षा जांच: क्या यह UTR पहले से इस्तेमाल हुआ है?
+        # (इसे 'exclude' किया ताकि यूजर अपना ही पुराना नंबर अपडेट कर सके अगर पेंडिंग हो)
+        is_duplicate = UserProfile.objects.filter(utr_number=utr).exclude(user=request.user).exists()
+
+        if is_duplicate:
+            messages.error(request, "यह UTR नंबर पहले से इस्तेमाल किया जा चुका है। कृपया सही नंबर डालें।")
+            return redirect('payment_page')
+
+        # 2. डेटा अपडेट: ब्लॉक हटाना और स्टेटस बदलना
+        profile.utr_number = utr
+        profile.payment_status = 'Pending'
+        profile.is_recharge_blocked = False  # ब्लॉक की दीवार हट गई
+        profile.is_utr_submitted = True
+        profile.is_trial_ended = True
+        profile.save()
+
+        profile.refresh_from_db()
+        # सफलता का संदेश (Optional)
+        messages.success(request, "आपका UTR सफलतापूर्वक सबमिट हो गया है। वेरिफिकेशन में 30 मिनट लग सकते हैं।")
+
+        return redirect('search')  # अब यह सीधे सर्च पेज पर नीला बैनर दिखाएगा
+
+    return render(request, 'payment.html', {'profile': profile})
+
+# --- 4. एडमिन यूजर मैनेजमेंट और टॉगल कंट्रोल ---
+
+@user_passes_test(lambda u: u.is_staff)
+def user_management(request):
+    profiles = UserProfile.objects.all().order_by('-id')
+    return render(request, 'user_management.html', {'profiles': profiles})
+
+
+@user_passes_test(lambda u: u.is_staff)
+def toggle_user_status(request, profile_id, action):
+    profile = get_object_or_404(UserProfile, id=profile_id)
+    if action == 'end_trial':
+        profile.is_trial_ended = True
+    elif action == 'block_recharge':
+        profile.is_recharge_blocked = True
+        profile.payment_status = 'Blocked'  # स्टेटस भी बदलें
+    elif action == 'suspend':
+        profile.is_suspended = True
+    elif action == 'activate':
+        profile.is_suspended = False
+        profile.is_recharge_blocked = False
+        profile.is_trial_ended = False
+        profile.is_utr_submitted = False
+        profile.payment_status = 'Verified'
+        profile.utr_number = None
+    elif action == 'reject_utr':
+        profile.payment_status = 'Rejected'
+        profile.is_utr_submitted = False
+        profile.is_recharge_blocked = True  # दोबारा ब्लॉक करें
+        profile.invalid_utr_attempts += 1
+    profile.save()
+    return redirect('user_management')
+
+
+# --- 5. एक्सेल से ऑटो-वेरिफिकेशन ---
+
+@user_passes_test(lambda u: u.is_staff)
+def bulk_verify_utr(request):
+    if request.method == "POST" and request.FILES.get('bank_excel'):
+        file = request.FILES['bank_excel']
+        try:
+            df = pd.read_excel(file)
+            verified_count = 0
+            pending_profiles = UserProfile.objects.filter(payment_status='Pending', utr_number__isnull=False)
+
+            for profile in pending_profiles:
+                match = df[df['UTR'].astype(str) == str(profile.utr_number)]
+                if not match.empty:
+                    amount = match.iloc[0]['Amount']
+                    if amount >= 10:  # ₹10 या उससे ज्यादा
+                        profile.payment_status = 'Verified'
+                        profile.is_recharge_blocked = False
+                        profile.is_trial_ended = False
+                        profile.is_utr_submitted = False
+                        profile.save()
+                        verified_count += 1
+
+            messages.success(request, f"सफलता! {verified_count} यूजर्स ऑटो-वेरिफाई होकर एक्टिव हो गए।")
+        except Exception as e:
+            messages.error(request, f"एक्सेल प्रोसेसिंग एरर: {str(e)}")
+    return redirect('user_management')
+
+
+# --- 6. एडमिन डैशबोर्ड और डेटा ऑपरेशन्स ---
+
+@user_passes_test(lambda u: u.is_staff)
 def admin_dashboard(request):
-    """ मुख्य एडमिन डैशबोर्ड - यहाँ हम Last Updated Time भी भेज रहे हैं """
-
     last_updated = "डेटा उपलब्ध नहीं"
-    file_path = os.path.join(os.getcwd(), 'processed_data.csv')  # फाइल का पाथ
-
+    file_path = 'processed_data.csv'
     if os.path.exists(file_path):
-        # फाइल के आखिरी बार मॉडिफाई होने का समय निकालें
         mtime = os.path.getmtime(file_path)
         last_updated = datetime.fromtimestamp(mtime).strftime('%d-%m-%Y %I:%M %p')
 
     return render(request, 'admin_dashboard.html', {
         'total_records': AttendanceRecord.objects.count(),
         'all_profiles': UserProfile.objects.all(),
-        'last_updated': last_updated  # यह हम टेम्पलेट को भेज रहे हैं
+        'last_updated': last_updated
     })
 
 
-@user_passes_test(lambda u: u.is_staff, login_url='search')
+@user_passes_test(lambda u: u.is_staff)
 def manual_csv_upload(request):
-    """ मैन्युअल फाइल अपलोड बटन का लॉजिक """
     if request.method == "POST" and request.FILES.get('csv_file'):
         file = request.FILES['csv_file']
         try:
             df = pd.read_csv(file, encoding='latin-1')
             df.to_csv('processed_data.csv', index=False)
-            df.columns = [str(c).strip().lower() for c in df.columns]
-
-            # डेटा रिप्लेस करने के लिए पुराना डिलीट करें
             AttendanceRecord.objects.all().delete()
-
             success_count = 0
             for _, row in df.iterrows():
                 try:
-                    emp_id = str(row.get('employee_id', '')).split('.')[0].strip()
-                    v_val = str(row.get('vehicle_number', '')).strip().upper()
-                    if v_val.endswith('.0'): v_val = v_val[:-2]
-
-                    d_val = str(row.get('date', '')).strip()
-                    clean_date = pd.to_datetime(d_val, dayfirst=True, errors='coerce').date()
-
-                    if pd.isnull(clean_date) or not emp_id:
-                        clean_date = timezone.now().date()  # Safety fallback
-
+                    emp_id = str(row.iloc[11]).split('.')[0].strip()
                     AttendanceRecord.objects.create(
-                        date=clean_date,
+                        date=pd.to_datetime(row.iloc[0], dayfirst=True, errors='coerce').date(),
                         employee_id=emp_id,
-                        shift_type=str(row.get('shift_type', 'Day')).strip().capitalize(),
-                        vehicle_number=v_val,
-                        designation=str(row.get('designation', 'PILOT')).strip().upper(),
-                        employee_name=str(row.get('employee_name', 'Unknown')).strip(),
+                        shift_type=str(row.iloc[16]).strip().capitalize(),
+                        vehicle_number=str(row.iloc[19]).replace('.0', '').strip(),
+                        designation=str(row.iloc[1]).strip().upper(),
+                        employee_name=str(row.iloc[8]).strip(),
                     )
                     success_count += 1
                 except:
                     continue
-            messages.success(request, f"सफलता! {success_count} रिकॉर्ड मैन्युअल रूप से अपलोड हुए।")
+            messages.success(request, f"सफलता! {success_count} रिकॉर्ड अपलोड हुए।")
         except Exception as e:
             messages.error(request, f"सिस्टम एरर: {str(e)}")
     return redirect('admin_dashboard')
 
 
-@user_passes_test(lambda u: u.is_staff, login_url='search')
+@user_passes_test(lambda u: u.is_staff)
 def sync_and_clean_data(request):
-    """ 'ऑटो-सिंक' बटन जो automation.py को ट्रिगर करता है """
     if request.method == "POST":
         try:
-            # 1. डेटाबेस साफ करें
             AttendanceRecord.objects.all().delete()
-            # 2. ऑटोमेशन फाइल चलायें
             run_automation()
             messages.success(request, "ऑटोमेशन सफल! डेटा सिंक हो गया है।")
         except Exception as e:
@@ -264,15 +349,9 @@ def sync_and_clean_data(request):
     return redirect('admin_dashboard')
 
 
-@user_passes_test(lambda u: u.is_staff, login_url='search')
+@user_passes_test(lambda u: u.is_staff)
 def reset_attendance_data(request):
-    """ सिर्फ डेटा डिलीट करने के लिए """
     if request.method == "POST":
         AttendanceRecord.objects.all().delete()
         messages.success(request, "डेटाबेस पूरी तरह खाली कर दिया गया है।")
-    return redirect('admin_dashboard')
-
-
-def submit_utr(request):
-    """ पेमेंट/UTR सबमिशन के लिए सुरक्षित रीडायरेक्ट """
     return redirect('admin_dashboard')

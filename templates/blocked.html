@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-7">
+            <div class="card shadow-lg border-0">
+                <div class="card-body text-center p-5">
+                    <div class="mb-4">
+                        <i class="bi bi-exclamation-octagon-fill text-danger" style="font-size: 4rem;"></i>
+                    </div>
+
+                    {% if reason == 'no_recharge' %}
+                        <h2 class="text-danger fw-bold">सेवाएं अस्थायी रूप से बंद</h2>
+                        <div class="alert alert-warning mt-4">
+                            <p class="mb-0 fs-5">
+                                <strong>सूचना:</strong> रिचार्ज न करने के कारण या गलत UTR डालने के कारण आपकी सेवाएं रोक दी गई हैं।
+                                कृपया सर्च सेवा जारी रखने के लिए अपनी सदस्यता (Subscription) नवीनीकृत करें।
+                            </p>
+                        </div>
+                        <p class="text-muted">भुगतान करने के बाद अपना UTR नंबर सबमिट करें।</p>
+                        <a href="{% url 'payment_page' %}" class="btn btn-primary btn-lg px-5 shadow-sm mt-3">
+                            पेमेंट पेज पर जाएं
+                        </a>
+
+                    {% elif reason == 'security' %}
+                        <h2 class="text-dark fw-bold">अकाउंट सस्पेंड किया गया</h2>
+                        <div class="alert alert-dark mt-4">
+                            <p class="mb-0 fs-5">
+                                सुरक्षा कारणों या नियमों के उल्लंघन अथवा गलत UTR डालने के कारण आपका अकाउंट सस्पेंड कर दिया गया है।
+                            </p>
+                        </div>
+                        <p class="text-muted">यदि आपको लगता है कि यह गलती से हुआ है, तो कृपया एडमिन से संपर्क करें।</p>
+                        <div class="mt-3">
+                            <span class="badge bg-secondary p-2">Error Code: ACC_SUSPENDED</span>
+                        </div>
+
+                    {% endif %}
+
+                    <hr class="my-4">
+                    <div class="d-grid gap-2 d-md-block">
+                        <a href="{% url 'logout' %}" class="btn btn-outline-secondary px-4">लॉगआउट करें</a>
+                    </div>
+                </div>
+            </div>
+
+            <p class="text-center text-muted mt-4">
+                <small>© 2026 आपका अटेंडेंस सिस्टम | सुरक्षित रहें</small>
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}

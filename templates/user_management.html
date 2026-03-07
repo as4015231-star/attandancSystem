@@ -1,0 +1,121 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid mt-4">
+    <div class="row mb-4">
+        <div class="col-md-8">
+            <h2>👥 यूजर मैनेजमेंट सेंटर</h2>
+            <p class="text-muted">यहाँ से आप यूजर्स की सदस्यता और पेमेंट कंट्रोल कर सकते हैं।</p>
+        </div>
+        <div class="col-md-4 text-end">
+            <a href="{% url 'admin_dashboard' %}" class="btn btn-outline-secondary">
+                <i class="bi bi-speedometer2"></i> वापस डैशबोर्ड
+            </a>
+        </div>
+    </div>
+
+    <div class="card mb-4 border-primary shadow-sm">
+        <div class="card-header bg-primary text-white">
+            <h5 class="mb-0"><i class="bi bi-file-earmarked-excel"></i> ऑटो-वेरिफिकेशन (बैंक एक्सेल अपलोड)</h5>
+        </div>
+        <div class="card-body">
+            <form action="{% url 'bulk_verify_utr' %}" method="POST" enctype="multipart/form-data" class="row g-3">
+                {% csrf_token %}
+                <div class="col-md-8">
+                    <label class="form-label">बैंक स्टेटमेंट एक्सेल चुनें (जिसमें 'UTR' और 'Amount' कॉलम हों)</label>
+                    <input type="file" name="bank_excel" class="form-control" accept=".xlsx, .xls" required>
+                </div>
+                <div class="col-md-4 d-flex align-items-end">
+                    <button type="submit" class="btn btn-success w-100">
+                        <i class="bi bi-check-circle"></i> UTR मिलान करें (Amount > 10)
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>यूजर (मोबाइल)</th>
+                            <th>सबमिट किया UTR</th>
+                            <th>वर्तमान स्टेटस</th>
+                            <th>गलत कोशिशें</th>
+                            <th>एक्शन बटन्स (Control)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for profile in profiles %}
+                        <tr class="{% if profile.invalid_utr_attempts > 2 %}table-warning{% endif %}">
+                            <td>
+                                <strong>{{ profile.user.username }}</strong><br>
+                                <small class="text-muted">Alt: {{ profile.alternate_mobile }}</small>
+                            </td>
+                            <td>
+                                {% if profile.utr_number %}
+                                    <code class="fw-bold">{{ profile.utr_number }}</code>
+                                {% else %}
+                                    <span class="text-muted">N/A</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if profile.is_suspended %}
+                                    <span class="badge bg-dark">सस्पेंड (Security)</span>
+                                {% elif profile.is_recharge_blocked %}
+                                    <span class="badge bg-danger">Block (No Recharge)</span>
+                                {% elif profile.payment_status == 'Verified' %}
+                                    <span class="badge bg-success">एक्टिव (Paid)</span>
+                                {% elif profile.payment_status == 'Pending' %}
+                                    <span class="badge bg-warning text-dark">Pending Verify</span>
+                                {% elif profile.is_trial_ended %}
+                                    <span class="badge bg-info text-dark">ट्रायल खत्म</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">फ्री ट्रायल</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-center">
+                                <span class="badge rounded-pill {% if profile.invalid_utr_attempts > 0 %}bg-danger{% else %}bg-light text-dark border{% endif %}">
+                                    {{ profile.invalid_utr_attempts }}
+                                </span>
+                            </td>
+                            <td>
+                                <div class="btn-group btn-group-sm" role="group">
+                                    <a href="{% url 'toggle_user_status' profile.id 'activate' %}" class="btn btn-outline-success" title="अकाउंट चालू करें">
+                                        Activate
+                                    </a>
+
+                                    <a href="{% url 'toggle_user_status' profile.id 'end_trial' %}" class="btn btn-outline-info" title="ट्रायल बंद करें">
+                                        End Trial
+                                    </a>
+
+                                    <a href="{% url 'toggle_user_status' profile.id 'block_recharge' %}" class="btn btn-outline-danger" title="रिचार्ज न होने पर ब्लॉक">
+                                        Block (Recharge)
+                                    </a>
+
+                                    {% if profile.payment_status == 'Pending' %}
+                                    <a href="{% url 'toggle_user_status' profile.id 'reject_utr' %}" class="btn btn-warning" title="गलत UTR रिजेक्ट करें">
+                                        Reject UTR
+                                    </a>
+                                    {% endif %}
+
+                                    <a href="{% url 'toggle_user_status' profile.id 'suspend' %}" class="btn btn-dark" title="सुरक्षा कारणों से सस्पेंड">
+                                        Suspend
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" class="text-center">कोई यूजर नहीं मिला।</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,104 +1,87 @@
+{% extends 'base.html' %}
 {% load static %}
 {% load custom_filters %}
 
-<!DOCTYPE html>
-<html lang="hi">
-<head>
-    <meta charset="UTF-8">
-    <title>अटेंडेंस सर्च डैशबोर्ड</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+{% block title %}अटेंडेंस सर्च डैशबोर्ड{% endblock %}
 
-    <style>
-        body {
-            background: linear-gradient(135deg, #e0eafc 0%, #cfdef3 100%);
-            background-attachment: fixed;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            min-height: 100vh; margin: 0;
-        }
+{% block extra_css %}
+<style>
+    /* ओवरले स्टाइल */
+    .custom-overlay {
+        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+        background: rgba(0, 0, 0, 0.9); z-index: 3000;
+        display: none; flex-direction: column; align-items: center; justify-content: center;
+    }
+    .overlay-container {
+        width: 96%; height: 88%; background: white;
+        border-radius: 15px; overflow-y: auto; padding: 20px; position: relative;
+    }
+    .close-btn { margin-bottom: 10px; border-radius: 50px; font-weight: bold; padding: 10px 25px; }
 
-        .navbar { background: white; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+    /* एक्सेल टेबल डिज़ाइन */
+    .excel-table { width: 100%; border-collapse: collapse; background: white; font-size: 11px; }
+    .excel-table th, .excel-table td { border: 1px solid #dee2e6; padding: 8px; text-align: center; }
+    .header-date { background-color: #217346; color: white; min-width: 110px; }
+    .role-cell { background-color: #f8f9fa; font-weight: bold; vertical-align: middle; min-width: 140px; }
+    .shift-cell { background-color: #fff3e0; font-weight: bold; width: 70px; }
 
-        .search-section, .uniform-card {
-            background: rgba(255, 255, 255, 0.9) !important;
-            border-radius: 12px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
-            margin-bottom: 20px; border: none;
-            backdrop-filter: blur(5px);
-        }
+    .admin-update-badge {
+        background: #2c3e50; color: white; padding: 8px 20px;
+        border-radius: 50px; display: inline-block; margin-bottom: 20px;
+    }
+    .search-section { border-top: 4px solid #217346; transition: 0.3s; padding: 20px; }
+    .search-section:hover { transform: translateY(-3px); }
 
-        .search-section { border-top: 4px solid #217346; transition: 0.3s; padding: 20px; }
-        .search-section:hover { transform: translateY(-3px); }
+    /* गूगल फॉर्म फुटर */
+    .form-footer-card {
+        position: fixed; bottom: 20px; right: 20px; background: white;
+        padding: 15px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+        border-left: 5px solid #217346; max-width: 340px; z-index: 2000;
+        display: flex; align-items: flex-start; gap: 12px;
+        animation: slideInUp 0.6s ease-out;
+    }
+    .form-footer-card i.main-icon { color: #217346; font-size: 24px; }
+    .form-footer-card p { margin: 0; font-size: 13px; color: #333; }
 
-        /* ओवरले स्टाइल */
-        .custom-overlay {
-            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(0, 0, 0, 0.9); z-index: 3000;
-            display: none; flex-direction: column; align-items: center; justify-content: center;
-        }
+    @keyframes slideInUp {
+        from { transform: translateY(50px); opacity: 0; }
+        to { transform: translateY(0); opacity: 1; }
+    }
+</style>
+{% endblock %}
 
-        .overlay-container {
-            width: 96%; height: 88%; background: white;
-            border-radius: 15px; overflow-y: auto; padding: 20px; position: relative;
-        }
+{% block content %}
 
-        .close-btn { margin-bottom: 10px; border-radius: 50px; font-weight: bold; padding: 10px 25px; }
+<div class="row justify-content-center mb-3">
+    <div class="col-md-10">
 
-        /* टेबल डिज़ाइन */
-        .excel-table { width: 100%; border-collapse: collapse; background: white; font-size: 11px; }
-        .excel-table th, .excel-table td { border: 1px solid #dee2e6; padding: 8px; text-align: center; }
-        .header-date { background-color: #217346; color: white; min-width: 110px; }
-        .role-cell { background-color: #f8f9fa; font-weight: bold; vertical-align: middle; min-width: 140px; }
-        .shift-cell { background-color: #fff3e0; font-weight: bold; width: 70px; }
+        {% if user.userprofile.payment_status == 'Pending' %}
+            <div class="alert alert-info border-2 shadow-sm p-3" style="border-left: 5px solid #0dcaf0 !important;">
+                <div class="d-flex align-items-center">
+                    <div class="spinner-border spinner-border-sm text-info me-3" role="status"></div>
+                    <div>
+                        <h6 class="fw-bold mb-1 text-dark">UTR वेरिफिकेशन प्रगति पर है...</h6>
+                        <p class="mb-0 small text-dark">
+                            आपका UTR: <b>{{ user.userprofile.utr_number }}</b> सफलतापूर्वक प्राप्त हो गया है।
+                            जैसे ही आपके भुगतान की पुष्टि हो जाती है, आपकी सुविधा <b>30 दिनों</b> के लिए बढ़ा दी जाएगी।
+                            <br><span class="text-danger fw-bold">नोट:</span> अगर डिटेल गलत पायी जाती है, तो आपका अकाउंट <b>ब्लॉक</b> कर दिया जाएगा।
+                        </p>
+                    </div>
+                </div>
+            </div>
 
-        .admin-update-badge {
-            background: #2c3e50; color: white; padding: 8px 20px;
-            border-radius: 50px; display: inline-block; margin-bottom: 20px;
-        }
+        {% elif user.userprofile.is_trial_ended and user.userprofile.payment_status != 'Verified' %}
+            <div class="alert alert-warning border-2 shadow-sm d-flex align-items-center justify-content-between p-3" style="border-left: 5px solid #ffc107 !important;">
+                <div>
+                    <h6 class="fw-bold mb-1 text-dark"><i class="bi bi-exclamation-diamond-fill me-2"></i>आपका फ्री ट्रायल समाप्त हो गया है!</h6>
+                    <p class="mb-0 small text-muted">निरंतर सेवा का लाभ लेने के लिए मात्र <b>Rs. 10</b> से रिचार्ज करें। आपकी सुविधा 30 दिन के लिए बढ़ा दी जाएगी।</p>
+                </div>
+                <a href="{% url 'payment_page' %}" class="btn btn-warning fw-bold rounded-pill px-4 ms-3 shadow-sm text-nowrap">अभी रिचार्ज करें</a>
+            </div>
+        {% endif %}
 
-        .btn-upload-panel { background: #217346; color: white; border-radius: 30px; padding: 10px 25px; text-decoration: none; font-weight: 600; }
-
-        /* --- नया जोड़ा गया गूगल फॉर्म फुटर स्टाइल --- */
-        .form-footer-card {
-            position: fixed;
-            bottom: 20px;
-            right: 20px;
-            background: white;
-            padding: 15px;
-            border-radius: 12px;
-            box-shadow: 0 4px 20px rgba(0,0,0,0.15);
-            border-left: 5px solid #217346;
-            max-width: 340px;
-            z-index: 2000;
-            display: flex;
-            align-items: flex-start;
-            gap: 12px;
-            animation: slideInUp 0.6s ease-out;
-        }
-
-        .form-footer-card i.main-icon { color: #217346; font-size: 24px; margin-top: 2px; }
-        .form-footer-card p { margin: 0; font-size: 13px; color: #333; line-height: 1.5; }
-        .form-footer-card .form-link {
-            color: #0d6efd;
-            text-decoration: none;
-            font-weight: bold;
-            border-bottom: 1px dashed #0d6efd;
-        }
-        .form-footer-card .form-link:hover { color: #0a58ca; border-bottom-style: solid; }
-
-        @keyframes slideInUp {
-            from { transform: translateY(50px); opacity: 0; }
-            to { transform: translateY(0); opacity: 1; }
-        }
-
-        @media (max-width: 768px) {
-            .form-footer-card {
-                position: relative; bottom: 0; right: 0; margin: 20px auto; max-width: 94%;
-            }
-        }
-    </style>
-</head>
-<body>
+    </div>
+</div>
 
 <div id="trackingOverlay" class="custom-overlay">
     <button class="btn btn-danger close-btn" onclick="closeOverlay('trackingOverlay')"><i class="bi bi-x-circle me-2"></i>मैप बंद करें</button>
@@ -153,19 +136,11 @@
         <div class="table-responsive">
             <table class="table table-sm table-bordered table-hover text-center">
                 <thead class="table-warning">
-                    <tr>
-                        <th>नाम (Employee Name)</th>
-                        <th>जीआईडी (GID)</th>
-                        <th>पद (Designation)</th>
-                    </tr>
+                    <tr><th>नाम</th><th>जीआईडी</th><th>पद</th></tr>
                 </thead>
                 <tbody>
                     {% for emp in double_shift_employees %}
-                    <tr>
-                        <td class="fw-bold text-start ps-3">{{ emp.employee_name }}</td>
-                        <td>{{ emp.employee_id }}</td>
-                        <td><span class="badge bg-secondary">{{ emp.designation }}</span></td>
-                    </tr>
+                    <tr><td class="fw-bold text-start ps-3">{{ emp.employee_name }}</td><td>{{ emp.employee_id }}</td><td><span class="badge bg-secondary">{{ emp.designation }}</span></td></tr>
                     {% empty %}
                     <tr><td colspan="3" class="p-4 text-muted">कोई रिकॉर्ड नहीं मिला।</td></tr>
                     {% endfor %}
@@ -175,141 +150,89 @@
     </div>
 </div>
 
-<nav class="navbar sticky-top mb-4" style="background: white; border-bottom: 2px solid #e0e6ed; height: 90px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
-    <div class="container-fluid px-4 position-relative">
-
-        <div class="d-flex align-items-center mx-auto">
-
-            <div style="background: #f0f7ff; border-radius: 15px; width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; margin-right: 15px; border: 1px solid #d0e2ff;">
-                <span class="material-symbols-outlined" style="font-size: 40px; color: #0d6efd;">
-                    edit_note
-                </span>
-            </div>
-
-            <div class="text-start">
-                <span class="navbar-brand fw-bold text-dark mb-0" style="font-size: 2rem; display: block; line-height: 0.9; font-family: 'Segoe UI', Arial, sans-serif;">
-                    My Assistant
-                </span>
-                <small class="text-primary fw-bold" style="font-size: 11px; letter-spacing: 3px; text-transform: uppercase; opacity: 0.8;">Digital Diary</small>
+<div class="row justify-content-center">
+    <div class="col-md-10">
+        {% if user.is_staff %}
+        <div class="text-center">
+            <div class="admin-update-badge">
+                <small><i class="bi bi-clock-history text-warning me-2"></i> अपडेट: {{ last_updated_time|default:"अभी नहीं" }}</small>
             </div>
         </div>
+        {% endif %}
 
-        <div class="position-absolute end-0 me-4">
-            <a href="{% url 'logout' %}" class="btn btn-sm btn-outline-danger px-4 rounded-pill shadow-sm fw-bold border-2">
-                लॉगआउट
-            </a>
-        </div>
-    </div>
-</nav>
+        <h4 class="text-center mb-4 fw-bold">अटेंडेंस सर्च डैशबोर्ड</h4>
 
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
-
-<div class="container-fluid">
-    {% if messages %}
-        {% for message in messages %}
-            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}success{% endif %} alert-dismissible fade show" role="alert">
-                {{ message }} <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        <div class="row g-3 mb-4">
+            <div class="col-md-6">
+                <div class="search-section text-center">
+                    <h6 class="mb-3 fw-bold text-success"><i class="bi bi-truck me-2"></i>गाड़ी नंबर से खोजें</h6>
+                    <form method="POST" class="d-flex gap-2">
+                        {% csrf_token %}
+                        <input type="text" name="vehicle_num" class="form-control" placeholder="उदा: UP32FG..." required>
+                        <button type="submit" class="btn btn-success px-4">सर्च</button>
+                    </form>
+                </div>
             </div>
-        {% endfor %}
-    {% endif %}
-
-    {% if user.is_staff %}
-    <div class="text-center">
-        <div class="admin-update-badge">
-            <small><i class="bi bi-clock-history text-warning me-2"></i> अपडेट: {{ last_updated_time|default:"अभी नहीं" }}</small>
-        </div>
-    </div>
-    {% endif %}
-
-    <h4 class="text-center mb-4 fw-bold">अटेंडेंस सर्च डैशबोर्ड</h4>
-
-    <div class="row justify-content-center g-3 mb-4">
-        <div class="col-md-5">
-            <div class="search-section text-center">
-                <h6 class="mb-3 fw-bold text-success"><i class="bi bi-truck me-2"></i>गाड़ी नंबर से खोजें</h6>
-                <form method="POST" class="d-flex gap-2">
-                    {% csrf_token %}
-                    <input type="text" name="vehicle_num" class="form-control" placeholder="उदा: UP32FG..." required>
-                    <button type="submit" class="btn btn-success px-4">सर्च</button>
-                </form>
-            </div>
-        </div>
-        <div class="col-md-5">
-            <div class="search-section text-center">
-                <h6 class="mb-3 fw-bold text-primary"><i class="bi bi-person-badge me-2"></i>कर्मचारी GID से खोजें</h6>
-                <form method="POST" class="d-flex gap-2">
-                    {% csrf_token %}
-                    <input type="text" name="gid" class="form-control" placeholder="उदा: 123456" required>
-                    <button type="submit" class="btn btn-primary px-4">सर्च</button>
-                </form>
-            </div>
-        </div>
-    </div>
-
-    <div class="row justify-content-center mb-4">
-        <div class="col-md-10">
-            <div class="card uniform-card p-3 border-start border-warning border-5">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <h6 class="fw-bold mb-0">डबल शिफ्ट रिपोर्ट ( स्टाफ जिनका अगला शिफ्ट 2.0 रहेगी )</h6>
-                        <small class="text-muted">{{ shift_title }}</small>
-                    </div>
-                    <button onclick="openOverlay('doubleShiftOverlay')" class="btn btn-warning fw-bold px-4 shadow-sm">
-                        लिस्ट देखें ({{ double_shift_employees|length }})
-                    </button>
+            <div class="col-md-6">
+                <div class="search-section text-center">
+                    <h6 class="mb-3 fw-bold text-primary"><i class="bi bi-person-badge me-2"></i>कर्मचारी GID से खोजें</h6>
+                    <form method="POST" class="d-flex gap-2">
+                        {% csrf_token %}
+                        <input type="text" name="gid" class="form-control" placeholder="उदा: 123456" required>
+                        <button type="submit" class="btn btn-primary px-4">सर्च</button>
+                    </form>
                 </div>
             </div>
         </div>
-    </div>
 
-    <div class="row justify-content-center mb-5">
-        <div class="col-md-10">
-            <div class="card uniform-card p-3 border-start border-info border-5">
-                <h6 class="fw-bold mb-3 text-info"><i class="bi bi-geo-alt-fill me-2"></i>गाड़ी की लाइव लोकेशन</h6>
-                <div class="row g-3">
-                    <div class="col-md-5"><input type="text" id="t_vnum" class="form-control" placeholder="गाड़ी नंबर"></div>
-                    <div class="col-md-4">
-                        <select id="t_proj" class="form-select">
-                            <option value="gvk-up-108">Project-108</option>
-                            <option value="gvk-up-102">Project-102</option>
-                        </select>
-                    </div>
-                    <div class="col-md-3"><button onclick="trackVehicle()" class="btn btn-info text-white w-100 fw-bold">ट्रैक करें</button></div>
+        <div class="card uniform-card p-3 border-start border-warning border-5 mb-4">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h6 class="fw-bold mb-0">डबल शिफ्ट रिपोर्ट ( स्टाफ जिनका अगला शिफ्ट 2.0 रहेगी )</h6>
+                    <small class="text-muted">{{ shift_title }}</small>
                 </div>
+                <button onclick="openOverlay('doubleShiftOverlay')" class="btn btn-warning fw-bold px-4 shadow-sm">
+                    लिस्ट देखें ({{ double_shift_employees|length }})
+                </button>
+            </div>
+        </div>
+
+        <div class="card uniform-card p-3 border-start border-info border-5 mb-5">
+            <h6 class="fw-bold mb-3 text-info"><i class="bi bi-geo-alt-fill me-2"></i>गाड़ी की लाइव लोकेशन</h6>
+            <div class="row g-3">
+                <div class="col-md-5"><input type="text" id="t_vnum" class="form-control" placeholder="गाड़ी नंबर"></div>
+                <div class="col-md-4">
+                    <select id="t_proj" class="form-select">
+                        <option value="gvk-up-108">Project-108</option>
+                        <option value="gvk-up-102">Project-102</option>
+                    </select>
+                </div>
+                <div class="col-md-3"><button onclick="trackVehicle()" class="btn btn-info text-white w-100 fw-bold">ट्रैक करें</button></div>
             </div>
         </div>
     </div>
-
-    {% if user.is_staff %}
-    <div class="text-center mb-5">
-        <a href="{% url 'admin_dashboard' %}" class="btn-upload-panel shadow">एडमिन कंट्रोल पैनल</a>
-    </div>
-    {% endif %}
 </div>
 
 <div class="form-footer-card">
     <i class="bi bi-file-earmark-spreadsheet-fill main-icon"></i>
     <p>
-        आपकी अटेंडेंस में अधिक सटीकता के लिए अपना व अपने सभी पार्टनर का अटेंडेंस विवरण
-        <a href="https://forms.gle/MwUcrb49sGQFJft38" target="_blank" class="form-link">
-            इस फॉर्म <i class="bi bi-box-arrow-up-right small"></i>
-        </a>
-        के माध्यम से प्रदान करें।
+        आपकी अटेंडेंस में अधिक सटीकता के लिए अपना विवरण
+        <a href="https://forms.gle/MwUcrb49sGQFJft38" target="_blank" class="fw-bold text-primary text-decoration-none">यहाँ क्लिक करें</a>
     </p>
 </div>
+{% endblock %}
 
+{% block extra_js %}
 <script>
     function openOverlay(id) {
         document.getElementById(id).style.display = 'flex';
         document.body.style.overflow = 'hidden';
     }
-
     function closeOverlay(id) {
         document.getElementById(id).style.display = 'none';
-        document.body.style.overflow = 'auto';
+        document.body.style.auto = 'auto';
         if(id === 'trackingOverlay') document.getElementById('mapFrame').src = "";
     }
-
     function trackVehicle() {
         let v = document.getElementById('t_vnum').value.trim().toLowerCase();
         let p = document.getElementById('t_proj').value;
@@ -317,12 +240,8 @@
         document.getElementById('mapFrame').src = `https://up108.glovision.co/upmergeddashboard/php/liveTracking.php?live=yes&accountID=${p}&vehicleID=${v}&onlyidles=no`;
         openOverlay('trackingOverlay');
     }
-
     {% if pivot_data %}
         window.onload = function() { openOverlay('searchOverlay'); };
     {% endif %}
 </script>
-
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-</body>
-</html>
+{% endblock %}

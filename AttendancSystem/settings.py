@@ -130,3 +130,5 @@ SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 
 # settings.py
 ALLOWED_HOSTS = ['*']  # '*' करने से कोई भी डिवाइस जुड़ पाएगा
+
+STATICFILES_DIRS = [BASE_DIR / 'static']
