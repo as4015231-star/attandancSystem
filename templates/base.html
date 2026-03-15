@@ -58,7 +58,29 @@
                 </div>
 
                 {% if user.is_staff %}
-                    <a href="{% url 'user_management' %}" class="btn btn-sm btn-warning me-2 rounded-pill fw-bold shadow-sm">Admin</a>
+                    <div class="dropdown me-2">
+                        <button class="btn btn-sm btn-warning dropdown-toggle rounded-pill fw-bold shadow-sm px-3" type="button" id="adminDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-shield-lock-fill"></i> एडमिन टूल्स
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 mt-2" aria-labelledby="adminDropdown">
+                            <li><h6 class="dropdown-header">मैनेजमेंट पैनल</h6></li>
+                            <li><a class="dropdown-item py-2" href="{% url 'user_management' %}"><i class="bi bi-people-fill me-2 text-primary"></i> यूजर मैनेजमेंट</a></li>
+
+                            <li>
+                                <a class="dropdown-item py-2 d-flex justify-content-between align-items-center" href="{% url 'admin_feedback_inbox' %}">
+                                    <span><i class="bi bi-chat-left-dots-fill me-2 text-success"></i> फीडबैक इनबॉक्स</span>
+                                    {% if pending_count > 0 %}
+                                        <span class="badge rounded-pill bg-danger ms-2">{{ pending_count }}</span>
+                                    {% endif %}
+                                </a>
+                            </li>
+
+                            <li><a class="dropdown-item py-2" href="{% url 'manage_qr' %}"><i class="bi bi-qr-code me-2 text-dark"></i> पेमेंट QR बदलें</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item py-2" href="{% url 'admin_dashboard' %}"><i class="bi bi-speedometer2 me-2 text-warning"></i> एडमिन डैशबोर्ड</a></li>
+                            <li><a class="dropdown-item py-2" href="{% url 'analytics' %}"><i class="bi bi-graph-up-arrow me-2 text-info"></i> एनालिटिक्स</a></li>
+                        </ul>
+                    </div>
                 {% endif %}
 
                 <a href="{% url 'logout' %}" class="btn btn-sm btn-outline-danger px-4 rounded-pill shadow-sm fw-bold border-2">

@@ -1,0 +1,94 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container-fluid mt-4">
+    <div class="card shadow border-0 rounded-4">
+        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-3">
+            <h5 class="mb-0 fw-bold"><i class="bi bi-graph-up-arrow me-2"></i>User Activity Analytics</h5>
+
+            <div class="d-flex gap-3">
+                <form class="d-flex gap-2 align-items-center">
+                    <input type="date" name="start_date" value="{{ start_date|date:'Y-m-d' }}" class="form-control form-control-sm">
+                    <span class="small">to</span>
+                    <input type="date" name="end_date" value="{{ end_date|date:'Y-m-d' }}" class="form-control form-control-sm">
+                    <button type="submit" class="btn btn-primary btn-sm px-3 shadow-sm">Filter</button>
+                </form>
+
+                <a href="{% url 'export_analytics' %}?start_date={{ start_date|date:'Y-m-d' }}&end_date={{ end_date|date:'Y-m-d' }}"
+                   class="btn btn-success btn-sm px-3 shadow-sm">
+                    <i class="bi bi-file-earmark-excel me-1"></i> Export Excel
+                </a>
+            </div>
+        </div>
+
+        <div class="card-body p-0">
+            <div class="table-responsive" style="max-height: 750px; overflow-y: auto;">
+                <table class="table table-hover table-bordered mb-0" style="min-width: 1200px; border-collapse: separate; border-spacing: 0;">
+                    <thead class="table-light sticky-top" style="z-index: 20;">
+                        <tr class="text-center small">
+                            <th style="position: sticky; left: 0; background: #f8f9fa; z-index: 21; min-width: 140px; border-right: 2px solid #dee2e6;">User / Mobile</th>
+                            <th style="position: sticky; left: 140px; background: #f8f9fa; z-index: 21; min-width: 160px; border-right: 2px solid #dee2e6;">City & Device</th>
+
+                            <th style="min-width: 100px;">Status</th>
+                            <th style="min-width: 130px;">UTR Number</th>
+
+                            {% for d in date_list %}
+                                <th class="fw-normal" style="min-width: 70px;">{{ d|date:"d M" }}</th>
+                            {% endfor %}
+                            <th class="bg-primary text-white" style="min-width: 80px;">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in users_data %}
+                        <tr class="text-center small">
+                            <td style="position: sticky; left: 0; background: white; z-index: 10; border-right: 2px solid #dee2e6;">
+                                <span class="fw-bold">{{ item.profile.mobile|default:"No Mobile" }}</span><br>
+                                <small class="text-muted">{{ item.profile.user.username }}</small>
+                            </td>
+                            <td style="position: sticky; left: 140px; background: white; z-index: 10; border-right: 2px solid #dee2e6;">
+                                <span class="text-primary fw-bold"><i class="bi bi-geo-alt-fill"></i> {{ item.profile.last_city|default:"Unknown" }}</span><br>
+                                <small class="x-small text-muted">{{ item.profile.last_device|default:"None"|truncatechars:18 }}</small>
+                            </td>
+
+                            <td class="align-middle">
+                                {% if item.profile.payment_status == 'Verified' %}
+                                    <span class="badge bg-success">Verified</span>
+                                {% elif item.profile.payment_status == 'Pending' %}
+                                    <span class="badge bg-warning text-dark">Pending</span>
+                                {% elif item.profile.payment_status == 'Rejected' %}
+                                    <span class="badge bg-danger">Rejected</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">Unpaid</span>
+                                {% endif %}
+                            </td>
+
+                            <td class="align-middle text-danger font-monospace fw-bold">
+                                {{ item.profile.utr_number|default:"-" }}
+                            </td>
+
+                            {% for mins in item.daily_times %}
+                                <td class="align-middle" style="background-color: {% if mins > 45 %}#a3cfbb{% elif mins > 15 %}#f8eec9{% elif mins > 0 %}#e2e3e5{% else %}transparent{% endif %};">
+                                    {% if mins > 0 %}{{ mins }}m{% else %}<span class="text-muted opacity-25">-</span>{% endif %}
+                                </td>
+                            {% endfor %}
+
+                            <td class="align-middle fw-bold bg-light text-primary">{{ item.total_time }}m</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .x-small { font-size: 0.65rem; }
+    .table-responsive thead th {
+        border-top: 0;
+        border-bottom: 2px solid #dee2e6;
+    }
+    tr:hover td {
+        background-color: #f1f4f9 !important;
+    }
+</style>
+{% endblock %}

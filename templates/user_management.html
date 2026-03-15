@@ -2,12 +2,39 @@
 
 {% block content %}
 <div class="container-fluid mt-4">
-    <div class="row mb-4">
-        <div class="col-md-8">
+    <div class="row mb-4 align-items-center">
+        <div class="col-md-6">
             <h2>👥 यूजर मैनेजमेंट सेंटर</h2>
-            <p class="text-muted">यहाँ से आप यूजर्स की सदस्यता और पेमेंट कंट्रोल कर सकते हैं।</p>
+
+            <div class="row mb-4">
+    <div class="col-md-6">
+        <form method="GET" action="{% url 'user_management' %}" class="d-flex shadow-sm rounded-pill overflow-hidden">
+            <input type="text" name="search" class="form-control border-0 px-4"
+                   placeholder="मोबाइल नंबर या UTR से खोजें..."
+                   value="{{ search_query }}">
+            <button type="submit" class="btn btn-primary px-4">
+                <i class="bi bi-search"></i> खोजें
+            </button>
+            {% if search_query %}
+                <a href="{% url 'user_management' %}" class="btn btn-outline-secondary border-0 d-flex align-items-center">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            {% endif %}
+        </form>
+    </div>
+</div>
+
+            <p class="text-muted mb-0">यहाँ से आप यूजर्स की सदस्यता और पेमेंट कंट्रोल कर सकते हैं।</p>
         </div>
-        <div class="col-md-4 text-end">
+        <div class="col-md-6 text-end">
+            <a href="{% url 'admin_feedback_inbox' %}" class="btn btn-primary position-relative shadow-sm me-2">
+                <i class="bi bi-chat-left-dots-fill"></i> User Feedbacks
+                {% if pending_count > 0 %}
+                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-light">
+                    {{ pending_count }}
+                </span>
+                {% endif %}
+            </a>
             <a href="{% url 'admin_dashboard' %}" class="btn btn-outline-secondary">
                 <i class="bi bi-speedometer2"></i> वापस डैशबोर्ड
             </a>
@@ -83,38 +110,60 @@
                             </td>
                             <td>
                                 <div class="btn-group btn-group-sm" role="group">
-                                    <a href="{% url 'toggle_user_status' profile.id 'activate' %}" class="btn btn-outline-success" title="अकाउंट चालू करें">
-                                        Activate
-                                    </a>
-
-                                    <a href="{% url 'toggle_user_status' profile.id 'end_trial' %}" class="btn btn-outline-info" title="ट्रायल बंद करें">
-                                        End Trial
-                                    </a>
-
-                                    <a href="{% url 'toggle_user_status' profile.id 'block_recharge' %}" class="btn btn-outline-danger" title="रिचार्ज न होने पर ब्लॉक">
-                                        Block (Recharge)
-                                    </a>
-
+                                    <a href="{% url 'toggle_user_status' profile.id 'activate' %}" class="btn btn-outline-success">Activate</a>
+                                    <a href="{% url 'toggle_user_status' profile.id 'end_trial' %}" class="btn btn-outline-info">End Trial</a>
+                                    <a href="{% url 'toggle_user_status' profile.id 'block_recharge' %}" class="btn btn-outline-danger">Block (Recharge)</a>
                                     {% if profile.payment_status == 'Pending' %}
-                                    <a href="{% url 'toggle_user_status' profile.id 'reject_utr' %}" class="btn btn-warning" title="गलत UTR रिजेक्ट करें">
-                                        Reject UTR
-                                    </a>
+                                    <a href="{% url 'toggle_user_status' profile.id 'reject_utr' %}" class="btn btn-warning">Reject UTR</a>
                                     {% endif %}
-
-                                    <a href="{% url 'toggle_user_status' profile.id 'suspend' %}" class="btn btn-dark" title="सुरक्षा कारणों से सस्पेंड">
-                                        Suspend
-                                    </a>
+                                    <a href="{% url 'toggle_user_status' profile.id 'suspend' %}" class="btn btn-dark">Suspend</a>
                                 </div>
                             </td>
                         </tr>
                         {% empty %}
-                        <tr>
-                            <td colspan="5" class="text-center">कोई यूजर नहीं मिला।</td>
-                        </tr>
+                        <tr><td colspan="5" class="text-center">कोई यूजर नहीं मिला।</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
+
+            <div class="d-flex justify-content-between align-items-center mt-4 px-3 flex-wrap gap-3">
+    <div class="text-muted small">
+        कुल <b>{{ profiles.paginator.count }}</b> कर्मचारी (पेज {{ profiles.number }} / {{ profiles.paginator.num_pages }})
+    </div>
+
+    <nav aria-label="User Page Navigation">
+        <ul class="pagination pagination-sm mb-0 shadow-sm">
+            {% if profiles.has_previous %}
+                <li class="page-item">
+                    <a class="page-link text-primary" href="?page=1{% if search_query %}&search={{ search_query }}{% endif %}" title="First Page">
+                        <i class="bi bi-chevron-double-left"></i>
+                    </a>
+                </li>
+                <li class="page-item">
+                    <a class="page-link text-primary" href="?page={{ profiles.previous_page_number }}{% if search_query %}&search={{ search_query }}{% endif %}">पिछला</a>
+                </li>
+            {% endif %}
+
+            <li class="page-item active">
+                <span class="page-link bg-primary border-primary">{{ profiles.number }}</span>
+            </li>
+
+            {% if profiles.has_next %}
+                <li class="page-item">
+                    <a class="page-link text-primary" href="?page={{ profiles.next_page_number }}{% if search_query %}&search={{ search_query }}{% endif %}">अगला</a>
+                </li>
+                <li class="page-item">
+                    <a class="page-link text-primary" href="?page={{ profiles.paginator.num_pages }}{% if search_query %}&search={{ search_query }}{% endif %}" title="Last Page">
+                        <i class="bi bi-chevron-double-right"></i>
+                    </a>
+                </li>
+            {% endif %}
+        </ul>
+    </nav>
+</div>
+
+
         </div>
     </div>
 </div>

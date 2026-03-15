@@ -6,6 +6,20 @@
 
 {% block extra_css %}
 <style>
+    /* --- नई जोड़ी गई लाइन्स: ब्लिंकिंग अलर्ट स्टाइल --- */
+    .animate-blink {
+        animation: pulse-green 1.5s infinite;
+        transition: opacity 1s ease-out;
+        z-index: 4000;
+    }
+    @keyframes pulse-green {
+        0% { background-color: #28a745; box-shadow: 0 0 0 0 rgba(40, 167, 69, 0.7); transform: scale(1); }
+        50% { background-color: #218838; box-shadow: 0 0 20px 10px rgba(40, 167, 69, 0.3); transform: scale(1.01); }
+        100% { background-color: #28a745; box-shadow: 0 0 0 0 rgba(40, 167, 69, 0); transform: scale(1); }
+    }
+    .fade-out { opacity: 0; pointer-events: none; }
+    /* ------------------------------------------- */
+
     /* ओवरले स्टाइल */
     .custom-overlay {
         position: fixed; top: 0; left: 0; width: 100%; height: 100%;
@@ -52,9 +66,49 @@
 
 {% block content %}
 
+{% if messages %}
+    <div class="row justify-content-center" id="auto-hide-container">
+        <div class="col-md-10">
+            {% for message in messages %}
+                {% if "सफलतापूर्वक" in message.message or "भेज दिया" in message.message %}
+                <div class="alert alert-success shadow-lg border-0 rounded-4 p-3 animate-blink mb-3 text-white" role="alert">
+                    <div class="d-flex align-items-center">
+                        <i class="bi bi-check-circle-fill fs-4 me-3"></i>
+                        <div>
+                            <span class="fw-bold fs-5">{{ message }}</span>
+                            <br><small class="opacity-75">हम जल्द ही आपकी समस्या का समाधान करेंगे।</small>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+            {% endfor %}
+        </div>
+    </div>
+{% endif %}
+
+{% for fb in user_feedbacks_nav %}
+    {% if fb.admin_reply and not fb.is_read_by_user %}
+    <div class="alert alert-info alert-dismissible fade show shadow-sm border-0 rounded-3 mb-3" role="alert">
+        <div class="d-flex align-items-center">
+            <i class="bi bi-info-circle-fill fs-4 me-3 text-primary"></i>
+            <div>
+                <strong>एडमिन का जवाब:</strong> {{ fb.admin_reply|truncatechars:100 }}
+                <a href="{% url 'user_feedback' %}" class="alert-link ms-2 text-decoration-none">पूरा पढ़ें →</a>
+            </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    {% endif %}
+{% endfor %}
+
+<div class="text-end mb-3">
+    <a href="{% url 'user_feedback' %}" class="btn btn-outline-secondary btn-sm rounded-pill shadow-sm">
+        <i class="bi bi-megaphone"></i> समस्या या सुझाव?
+    </a>
+</div>
+
 <div class="row justify-content-center mb-3">
     <div class="col-md-10">
-
         {% if user.userprofile.payment_status == 'Pending' %}
             <div class="alert alert-info border-2 shadow-sm p-3" style="border-left: 5px solid #0dcaf0 !important;">
                 <div class="d-flex align-items-center">
@@ -63,7 +117,7 @@
                         <h6 class="fw-bold mb-1 text-dark">UTR वेरिफिकेशन प्रगति पर है...</h6>
                         <p class="mb-0 small text-dark">
                             आपका UTR: <b>{{ user.userprofile.utr_number }}</b> सफलतापूर्वक प्राप्त हो गया है।
-                            जैसे ही आपके भुगतान की पुष्टि हो जाती है, आपकी सुविधा <b>30 दिनों</b> के लिए बढ़ा दी जाएगी।
+                            जैसे ही आपके भुगतान की पुष्टि हो जाती है, आपकी सुविधा <b>15 दिनों</b> के लिए बढ़ा दी जाएगी।
                             <br><span class="text-danger fw-bold">नोट:</span> अगर डिटेल गलत पायी जाती है, तो आपका अकाउंट <b>ब्लॉक</b> कर दिया जाएगा।
                         </p>
                     </div>
@@ -74,12 +128,11 @@
             <div class="alert alert-warning border-2 shadow-sm d-flex align-items-center justify-content-between p-3" style="border-left: 5px solid #ffc107 !important;">
                 <div>
                     <h6 class="fw-bold mb-1 text-dark"><i class="bi bi-exclamation-diamond-fill me-2"></i>आपका फ्री ट्रायल समाप्त हो गया है!</h6>
-                    <p class="mb-0 small text-muted">निरंतर सेवा का लाभ लेने के लिए मात्र <b>Rs. 10</b> से रिचार्ज करें। आपकी सुविधा 30 दिन के लिए बढ़ा दी जाएगी।</p>
+                    <p class="mb-0 small text-muted">निरंतर सेवा का लाभ लेने के लिए मात्र <b>Rs. 10</b> से रिचार्ज करें। आपकी सुविधा 15 दिन के लिए बढ़ा दी जाएगी।</p>
                 </div>
                 <a href="{% url 'payment_page' %}" class="btn btn-warning fw-bold rounded-pill px-4 ms-3 shadow-sm text-nowrap">अभी रिचार्ज करें</a>
             </div>
         {% endif %}
-
     </div>
 </div>
 
@@ -224,13 +277,24 @@
 
 {% block extra_js %}
 <script>
+    /* --- ऑटो-हाइड लॉजिक --- */
+    document.addEventListener('DOMContentLoaded', function() {
+        const blinkAlert = document.querySelector('.animate-blink');
+        if (blinkAlert) {
+            setTimeout(function() {
+                blinkAlert.classList.add('fade-out');
+                setTimeout(() => blinkAlert.remove(), 1000);
+            }, 5000); // 5 सेकंड बाद गायब होगा
+        }
+    });
+
     function openOverlay(id) {
         document.getElementById(id).style.display = 'flex';
         document.body.style.overflow = 'hidden';
     }
     function closeOverlay(id) {
         document.getElementById(id).style.display = 'none';
-        document.body.style.auto = 'auto';
+        document.body.style.overflow = 'auto';
         if(id === 'trackingOverlay') document.getElementById('mapFrame').src = "";
     }
     function trackVehicle() {

@@ -13,12 +13,20 @@
                 <div class="card-body p-4 bg-light">
                     <div class="text-center mb-4">
                         <h5 class="text-danger fw-bold">आपका फ्री ट्रायल समाप्त हो गया है!</h5>
-                        <p class="text-muted small">निरंतर सेवा का लाभ लेने के लिए मात्र <b>Rs. 10</b> से रिचार्ज करें। आपकी सुविधा <b>30 दिन</b> के लिए बढ़ा दी जाएगी।</p>
+                        <p class="text-muted small">निरंतर सेवा का लाभ लेने के लिए मात्र <b>Rs. 10</b> से रिचार्ज करें। आपकी सुविधा <b>15 दिन</b> के लिए बढ़ा दी जाएगी।</p>
 
                         <div class="bg-white p-3 rounded-4 shadow-sm border border-primary border-opacity-25 mb-4">
                             <p class="small fw-bold text-primary mb-2">QR कोड स्कैन करके ₹10 का भुगतान करें</p>
-                            <img src="{% static 'images/qr_code.png' %}" alt="Payment QR Code"
-                                 class="img-fluid" style="max-width: 180px; border-radius: 10px;">
+
+                            {% if latest_qr %}
+                                <img src="{{ latest_qr.qr_image.url }}" alt="Payment QR Code"
+                                     class="img-fluid border rounded shadow-sm" style="max-width: 210px; border-radius: 10px;">
+                            {% else %}
+                                <div class="alert alert-warning py-2 small">
+                                    <i class="bi bi-exclamation-circle"></i> QR उपलब्ध नहीं है, कृपया एडमिन से संपर्क करें।
+                                </div>
+                            {% endif %}
+
                             <div class="mt-2">
                                 <span class="badge bg-success py-2 px-3 rounded-pill shadow-sm">Amount: ₹10.00</span>
                             </div>
@@ -64,15 +72,6 @@
                                 <i class="bi bi-check-circle-fill"></i> UTR नंबर मैच हो गए हैं।
                             </div>
                         </div>
-
-<!--                        <div class="alert alert-warning border-0 rounded-4 mt-3" style="background-color: #fff3cd;">-->
-<!--&lt;!&ndash;                            <h6 class="fw-bold text-danger mb-1" style="font-size: 0.85rem;">&ndash;&gt;-->
-<!--&lt;!&ndash;                                <i class="bi bi-info-circle-fill"></i> ज़रुरी सूचना:&ndash;&gt;-->
-<!--&lt;!&ndash;                            </h6>&ndash;&gt;-->
-<!--&lt;!&ndash;&lt;!&ndash;                            <p class="mb-0 text-muted" style="font-size: 0.75rem; line-height: 1.4;">&ndash;&gt;&ndash;&gt;-->
-<!--&lt;!&ndash;                                एक ही UTR नंबर को दोबारा सबमिट करने की कोशिश न करें। सिस्टम पुराने UTR को स्वीकार (Accept) नहीं करता है। गलत डिटेल्स भरने पर एक्टिवेशन में देरी हो सकती है।&ndash;&gt;-->
-<!--&lt;!&ndash;                            </p>&ndash;&gt;-->
-<!--                        </div>-->
 
                         {% if profile.invalid_utr_attempts > 0 %}
                             <div class="alert alert-danger py-2 small mb-3 text-center">
@@ -155,12 +154,10 @@
     const pasteBtn = document.getElementById('pasteBtn');
     const duplicateWarning = document.getElementById('duplicate_warning');
 
-    // --- 1. UTR वैलिडेशन और डुप्लीकेट चेक लॉजिक ---
     async function validateUTR() {
         const val1 = utrInput.value.trim();
         const val2 = confirmInput.value.trim();
 
-        // लाइव डुप्लीकेट चेक (केवल तभी जब पहले बॉक्स में 12 अंक हों)
         if (val1.length === 12) {
             try {
                 const response = await fetch(`/check-utr/?utr=${val1}`);
@@ -171,7 +168,7 @@
                     utrInput.classList.add('is-invalid');
                     submitBtn.disabled = true;
                     successMsg.style.display = 'none';
-                    return; // यहीं रुक जाएं
+                    return;
                 } else {
                     duplicateWarning.style.display = 'none';
                     utrInput.classList.remove('is-invalid');
@@ -181,7 +178,6 @@
             }
         }
 
-        // मैचिंग और बटन इनेबल लॉजिक
         if (val1.length === 12 && val2.length === 12) {
             if (val1 === val2) {
                 utrInput.classList.add('is-valid');
@@ -207,7 +203,6 @@
         }
     }
 
-    // --- 2. स्मार्ट ऑटो-फिल (Clipboard) लॉजिक ---
     pasteBtn.addEventListener('click', async () => {
         try {
             const text = await navigator.clipboard.readText();

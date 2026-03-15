@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card shadow-sm border-0 rounded-4 mb-4">
+                <div class="card-header bg-primary text-white py-3">
+                    <h5 class="mb-0"><i class="bi bi-pencil-square me-2"></i>नया सुझाव या समस्या लिखें</h5>
+                </div>
+                <div class="card-body p-4">
+                    <form method="POST">
+                        {% csrf_token %}
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">विषय (Subject)</label>
+                            <input type="text" name="subject" class="form-control" placeholder="उदा: पेमेंट अपडेट नहीं हुआ, लॉगिन समस्या" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">आपका संदेश (Message)</label>
+                            <textarea name="message" class="form-control" rows="4" placeholder="यहाँ विस्तार से लिखें..." required></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100 fw-bold py-2">संदेश भेजें</button>
+                    </form>
+                </div>
+            </div>
+
+            <h5 class="mb-3 text-secondary"><i class="bi bi-clock-history"></i> आपका पिछला फीडबैक</h5>
+            {% for fb in user_feedbacks %}
+            <div class="card mb-3 border-0 shadow-sm rounded-3">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <h6 class="fw-bold text-primary">{{ fb.subject }}</h6>
+                        <small class="text-muted">{{ fb.created_at|date:"d M, Y" }}</small>
+                    </div>
+                    <p class="mb-2 text-dark small">{{ fb.message }}</p>
+
+                    {% if fb.admin_reply %}
+                    <div class="bg-light p-3 rounded-3 border-start border-4 border-success mt-2">
+                        <strong class="text-success small"><i class="bi bi-reply-fill"></i> एडमिन का जवाब:</strong>
+                        <p class="mb-0 small text-muted">{{ fb.admin_reply }}</p>
+                    </div>
+                    {% else %}
+                    <div class="text-muted small mt-2">
+                        <i class="bi bi-hourglass-split"></i> एडमिन के जवाब का इंतज़ार है...
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% empty %}
+            <p class="text-center text-muted">अभी तक कोई फीडबैक नहीं भेजा गया है।</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}
