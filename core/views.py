@@ -80,38 +80,70 @@ def password_reset_change(request):
 @login_required(login_url='login')
 def search_attendance(request):
     profile = request.user.userprofile
-    if profile.is_suspended: return render(request, 'blocked.html', {'reason': 'security'})
-    if profile.is_recharge_blocked and profile.payment_status != 'Pending':
+    # आज की तारीख (IST के अनुसार)
+    IST = pytz.timezone('Asia/Kolkata')
+    today_date = timezone.now().astimezone(IST).date()
+
+    # --- 1. सुरक्षा और एक्सपायरी चेक (Security & Expiry Checks) ---
+
+    # सस्पेंड चेक
+    if profile.is_suspended:
+        return render(request, 'blocked.html', {'reason': 'security'})
+
+    # ऑटो-एक्सपायरी लॉजिक: अगर 'Verified' है पर तारीख निकल चुकी है
+    if profile.payment_status == 'Verified' and profile.paid_until and profile.paid_until < today_date:
+        profile.is_recharge_blocked = True
+        profile.payment_status = 'Unpaid'  # स्टेटस वापस बदलें
+        profile.is_paid = False
+        profile.save()
         return render(request, 'blocked.html', {'reason': 'no_recharge'})
 
+    # ट्रायल और ब्लॉक चेक
+    if (profile.is_trial_ended or profile.is_recharge_blocked) and profile.payment_status != 'Pending':
+        if profile.payment_status != 'Verified':
+            return render(request, 'blocked.html', {'reason': 'no_recharge'})
+
+    # --- 2. डेटा अपडेट समय (Last Updated) ---
     last_updated = ""
     file_path = 'processed_data.csv'
     if os.path.exists(file_path):
         mtime = os.path.getmtime(file_path)
         last_updated = datetime.datetime.fromtimestamp(mtime).strftime('%d-%m-%Y %I:%M %p')
 
-    IST = pytz.timezone('Asia/Kolkata')
+    # --- 3. शिफ्ट लॉजिक (Shift Logic) ---
     now = timezone.now().astimezone(IST)
-    current_hour, today_date = now.hour, now.date()
+    current_hour = now.hour
     yesterday_date = today_date - timedelta(days=1)
 
     double_shift_employees, shift_title = [], ""
     if current_hour >= 21 or current_hour < 9:
         target_date = yesterday_date if current_hour < 9 else today_date
-        day_ids = AttendanceRecord.objects.filter(date=target_date, shift_type__iexact='Day').values_list('employee_id', flat=True)
-        double_shift_employees = AttendanceRecord.objects.filter(date=target_date, shift_type__iexact='Night', employee_id__in=day_ids).values('employee_name', 'employee_id', 'designation').distinct().order_by('designation')
+        day_ids = AttendanceRecord.objects.filter(date=target_date, shift_type__iexact='Day').values_list('employee_id',
+                                                                                                          flat=True)
+        double_shift_employees = AttendanceRecord.objects.filter(date=target_date, shift_type__iexact='Night',
+                                                                 employee_id__in=day_ids).values('employee_name',
+                                                                                                 'employee_id',
+                                                                                                 'designation').distinct().order_by(
+            'designation')
         shift_title = f"आज दिन + आज रात ({target_date})"
     else:
-        day_ids = AttendanceRecord.objects.filter(date=today_date, shift_type__iexact='Day').values_list('employee_id', flat=True)
-        double_shift_employees = AttendanceRecord.objects.filter(date=yesterday_date, shift_type__iexact='Night', employee_id__in=day_ids).values('employee_name', 'employee_id', 'designation').distinct().order_by('designation')
+        day_ids = AttendanceRecord.objects.filter(date=today_date, shift_type__iexact='Day').values_list('employee_id',
+                                                                                                         flat=True)
+        double_shift_employees = AttendanceRecord.objects.filter(date=yesterday_date, shift_type__iexact='Night',
+                                                                 employee_id__in=day_ids).values('employee_name',
+                                                                                                 'employee_id',
+                                                                                                 'designation').distinct().order_by(
+            'designation')
         shift_title = f"कल रात ({yesterday_date}) + आज दिन ({today_date})"
 
     show_button = True if double_shift_employees.exists() else False
     pivot_data, unique_dates, search_type, query_val = {}, [], None, ""
 
+    # --- 4. सर्च हैंडलिंग (Search Handling) ---
     if request.method == "POST":
         v_num = request.POST.get('vehicle_num', '').strip().upper()
         g_id = request.POST.get('gid', '').strip()
+
         if v_num:
             search_type, query_val = 'vehicle', v_num
             records = AttendanceRecord.objects.filter(vehicle_number__icontains=v_num).order_by('date')
@@ -124,7 +156,9 @@ def search_attendance(request):
                         n_rec = records.filter(date=d, designation__icontains=role, shift_type__iexact='Night').first()
                         pivot_data[role]['Day'][d] = f"{d_rec.employee_name}-{d_rec.employee_id}" if d_rec else ""
                         pivot_data[role]['Night'][d] = f"{n_rec.employee_name}-{n_rec.employee_id}" if n_rec else ""
-            else: messages.error(request, f"गाड़ी नंबर '{v_num}' का कोई रिकॉर्ड नहीं मिला।")
+            else:
+                messages.error(request, f"गाड़ी नंबर '{v_num}' का कोई रिकॉर्ड नहीं मिला।")
+
         elif g_id:
             search_type, query_val = 'employee', g_id
             records = AttendanceRecord.objects.filter(employee_id__iexact=g_id).order_by('date')
@@ -135,9 +169,12 @@ def search_attendance(request):
                 for d in unique_dates:
                     d_rec = records.filter(date=d, shift_type__iexact='Day').first()
                     n_rec = records.filter(date=d, shift_type__iexact='Night').first()
-                    pivot_data[display_name]['Day'][d] = f"{d_rec.vehicle_number} ({d_rec.designation})" if d_rec else ""
-                    pivot_data[display_name]['Night'][d] = f"{n_rec.vehicle_number} ({n_rec.designation})" if n_rec else ""
-            else: messages.error(request, f"कर्मचारी GID '{g_id}' का कोई रिकॉर्ड नहीं मिला।")
+                    pivot_data[display_name]['Day'][
+                        d] = f"{d_rec.vehicle_number} ({d_rec.designation})" if d_rec else ""
+                    pivot_data[display_name]['Night'][
+                        d] = f"{n_rec.vehicle_number} ({n_rec.designation})" if n_rec else ""
+            else:
+                messages.error(request, f"कर्मचारी GID '{g_id}' का कोई रिकॉर्ड नहीं मिला।")
 
     return render(request, 'search.html', {
         'pivot_data': pivot_data, 'unique_dates': unique_dates,

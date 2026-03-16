@@ -5,14 +5,14 @@ import os
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # 2. Security
-# ऑनलाइन जाते समय अपनी असली SECRET_KEY का उपयोग करें
+# सुरक्षा टिप: प्रोडक्शन में SECRET_KEY को हमेशा गोपनीय रखें
 SECRET_KEY = 'django-insecure-z00l8fdofnmb(e&(_di6*dnab2*6i4l(6b*dl061@q!i$+z2!h'
 
-# लाइव वेबसाइट के लिए DEBUG को False रखना अनिवार्य है
+# DEBUG को False रखना सही है, लेकिन लोकल टेस्टिंग के लिए आप इसे True कर सकते हैं
 DEBUG = False
 
-# यहाँ अपना असली डोमेन नाम (जैसे 'attendance.com') जरूर जोड़ें
-ALLOWED_HOSTS = ['*']
+# PythonAnywhere और लोकल होस्ट दोनों को अनुमति दी गई है
+ALLOWED_HOSTS = ['*', '127.0.0.1', 'localhost', '.pythonanywhere.com']
 
 # 3. Application Definition
 INSTALLED_APPS = [
@@ -29,7 +29,7 @@ INSTALLED_APPS = [
 # 4. Middleware
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
-    # सर्वर पर स्टेटिक फाइल्स के लिए WhiteNoise अच्छा विकल्प है (यदि इंस्टॉल करें)
+    'whitenoise.middleware.WhiteNoiseMiddleware', # ADDED: सर्वर पर CSS/JS लोड करने के लिए
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -78,8 +78,11 @@ USE_TZ = True
 # 7. Static & Media Files [Updated for Production]
 STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
-# सर्वर पर सभी स्टेटिक फाइल्स इस फोल्डर में जमा होंगी
+# सर्वर पर collectstatic कमांड चलाने पर फाइलें यहाँ आएँगी
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
+
+# सर्वर पर फाइलों को कंप्रेस करने के लिए (WhiteNoise)
+STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
 LOGIN_URL = 'login'
 
@@ -90,12 +93,9 @@ MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 DATA_UPLOAD_MAX_NUMBER_FIELDS = 200000
 SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 
-# 9. Security Headers (नई सुरक्षा लाइन्स जो मैंने जोड़ी हैं)
+# 9. Security Headers
 SECURE_BROWSER_XSS_FILTER = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = 'DENY'
-# यदि आपकी साइट पर SSL (https) है, तो नीचे की लाइन्स को अन-कमेंट करें
-# SESSION_COOKIE_SECURE = True
-# CSRF_COOKIE_SECURE = True
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
