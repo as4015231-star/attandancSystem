@@ -1,0 +1,18 @@
+# Python environment
+venv/
+v_env/
+env/
+
+# Caches
+__pycache__/
+*.py[cod]
+
+# Database
+db.sqlite3
+
+# CSV Files (अगर आप नहीं चाहते कि डेटा फाइल अपलोड हों)
+*.csv
+
+# OS files
+.DS_Store
+Thumbs.db
